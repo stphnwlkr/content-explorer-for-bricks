@@ -119,3 +119,13 @@ ZIP SHA-256: 8f03312099197bb988140966354ca30ce6f93d62e0db831f7ed17b32c8c41d57. R
 The user supplied the WordPress.org approval email confirming Uplink Content Explorer for Bricks and the uplink-content-explorer-for-bricks SVN/public URLs. The email says commit access may take one hour. This supersedes the prior pending-name/slug status.
 
 Prepared the unchanged, validated 0.9.8 ZIP as trunk and tags/0.9.8, with the three existing directory screenshots in assets, under ../work/wporg-first-release-0.9.8. SHA-256 manifest is adjacent. Homebrew SVN is installed at /opt/homebrew/bin/svn, but its repository listing failed before authentication with E670008 (hostname resolution), so commit access has not been verified and no SVN commit/public release has occurred. Web retrieval also could not access either approved URL. Do not describe the plugin as publicly downloadable until the initial SVN commit and directory download are verified.
+
+## WordPress.org release — Nov. 28, 2026
+
+The initial 0.9.8 release was committed as SVN revision 3831540 after Pressship staged the working copy and the user completed authentication through interactive SVN. Verified the public listing reports 0.9.8, displays all three screenshots, and serves the ZIP successfully. The packaged files matched the approved ZIP before commit, and Plugin Check passed using WordPress Studio PHP 8.4.
+
+## Pressship release attempt — Nov. 28, 2026
+
+Used installed Pressship npm package 0.2.2 after fetching the current agent runbook. Local info correctly identifies Uplink Content Explorer for Bricks, slug uplink-content-explorer-for-bricks, version/stable tag 0.9.8, WP 7.0+, PHP 8.4+, tested 7.2. Account check and verify both fail during bundled Chromium startup: bootstrap_check_in MachPortRendezvousServer Permission denied (1100). Verification does not reach Plugin Check; no validation bypass flags were used. Pack was not run after failed verification.
+
+Explicit approved-plugin publish dry run completed with exit 0: publish . --release --slug uplink-content-explorer-for-bricks --username stphnwlkr --dry-run -y --no-install-svn. It prints checkout, package add, trunk-to-tags/0.9.8 copy, update/status, and commit plans. This is a command-plan result, not successful verification or a remote connectivity/authentication test. The plan uses the Homebrew SVN client for actual release. No real publish or credential submission occurred. Existing previously validated ZIP and Plugin Check results remain separate from this failed Pressship verification. Logs: ../outputs/pressship-0.9.8/verify.log and publish-dry-run.log. Git commits/branches/tags and SVN remote state were unchanged by this attempt.

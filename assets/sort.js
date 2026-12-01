@@ -3,7 +3,23 @@
   const config = window.cebHubSortConfig;
   if (!config?.endpoint || !config?.nonce) return;
   const { __, sprintf } = window.wp.i18n;
-  if (config.bricksIconUrl) document.documentElement.style.setProperty('--ceb-builder-icon', `url(${JSON.stringify(config.bricksIconUrl)})`);
+  let builderIconMask = '';
+  const setBuilderIcon = node => {
+    if (builderIconMask && ['open', 'notice'].includes(node.dataset.buttonGroup)) {
+      node.style.setProperty('--ceb-builder-icon', builderIconMask);
+    }
+  };
+  if (config.bricksIconUrl) {
+    const icon = new Image();
+    // Use the native mark only if it can also be loaded as a CSS mask.
+    icon.crossOrigin = 'anonymous';
+    icon.onload = () => {
+      builderIconMask = `url(${JSON.stringify(config.bricksIconUrl)})`;
+      // Bricks can replace the root element's inline theme styles.
+      document.querySelectorAll('.ceb-hub-sort-themed').forEach(setBuilderIcon);
+    };
+    icon.src = config.bricksIconUrl;
+  }
   const openBuilder = (id, url = '') => {
     if (!url) { const target = new URL(config.builderUrl); target.searchParams.set('p', String(id)); target.searchParams.set('bricks', 'run'); url = target.href; }
     window.open(url, '_blank', 'noopener');
@@ -99,6 +115,7 @@
     return node;
   };
   const applyButtonStyle = node => {
+    setBuilderIcon(node);
     const style = config.buttonStyles?.[node.dataset.buttonGroup];
     if (!style) return;
     node.dataset.display = style.display;
@@ -139,24 +156,21 @@
     observer.observe(document.body, { childList: true, subtree: true });
     window.setTimeout(() => observer.disconnect(), 10000);
   };
-  const nativeActionIcons = new WeakMap();
-  const appendNativeActionIcon = (node, table, action) => {
+  const nativeTrashIcons = new WeakMap();
+  const appendNativeTrashIcon = (node, table) => {
     if (!table) return;
-    if (!nativeActionIcons.has(table)) {
-      let icons = null;
+    if (!nativeTrashIcons.has(table)) {
+      let trash = null;
       const cells = table.querySelectorAll('.datagrid-cell:last-child');
       for (const cell of cells) {
         const buttons = cell.querySelectorAll('button');
         if (buttons.length < 2) continue;
-        const trash = buttons[0].querySelector('svg');
-        const open = buttons[buttons.length - 1].querySelector('svg');
-        if (!trash || !open) continue;
-        icons = { trash, open };
-        break;
+        trash = buttons[0].querySelector('svg');
+        if (trash) break;
       }
-      nativeActionIcons.set(table, icons);
+      nativeTrashIcons.set(table, trash);
     }
-    const svg = nativeActionIcons.get(table)?.[action];
+    const svg = nativeTrashIcons.get(table);
     if (svg) {
       const icon = element('span', 'ceb-hub-sort-native-icon');
       icon.setAttribute('aria-hidden', 'true');
@@ -691,7 +705,6 @@
           open.disabled = false;
         }
       }, '', 'notice');
-      appendNativeActionIcon(open, current.table, 'open');
       notice.appendChild(open);
     }
     const dismiss = themedButton(__('Dismiss', 'uplink-content-explorer-for-bricks'), () => {
@@ -999,7 +1012,6 @@
           open.disabled = false;
         }
       }, 'ceb-hub-sort-open', 'open');
-      appendNativeActionIcon(open, current.table, 'open');
       open.setAttribute('aria-label', sprintf(__('Open %s in Builder', 'uplink-content-explorer-for-bricks'), item.title || `#${item.id}`));
       open.title = __('Open in Builder', 'uplink-content-explorer-for-bricks');
       if (item.ceb_edit_url) actionButtons.appendChild(open);
@@ -1031,7 +1043,7 @@
             current.message.textContent = error.message || __('Could not move this item to Trash.', 'uplink-content-explorer-for-bricks');
           }
         }, 'ceb-hub-sort-trash', 'trash');
-        appendNativeActionIcon(trash, current.table, 'trash');
+        appendNativeTrashIcon(trash, current.table);
         trash.setAttribute('aria-label', sprintf(__('Move %s to Trash', 'uplink-content-explorer-for-bricks'), item.title || `#${item.id}`));
         trash.title = __('Move to WordPress Trash', 'uplink-content-explorer-for-bricks');
         (trashButtons || actionButtons).appendChild(trash);

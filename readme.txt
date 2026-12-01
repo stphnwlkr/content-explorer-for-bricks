@@ -5,7 +5,7 @@ Tags: content, admin, bricks, search, taxonomy
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.9.8
+Stable tag: 1.0.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -60,6 +60,9 @@ The plugin is provided as is, without warranty of any kind. See the included GPL
 
 == Upgrade Notice ==
 
+= 0.9.9 =
+Fix the WordPress admin layout so the toolbar and menu no longer cover Content Explorer.
+
 = 0.9.8 =
 Renamed to Uplink Content Explorer for Bricks. When upgrading a pre-directory installation, deactivate the previous plugin before installing this renamed package. Preferences are retained.
 
@@ -88,6 +91,22 @@ Fix Quick edit form field contrast in WordPress administration.
 First WordPress.org submission candidate, including the Bricks workspace, saved-content maps, content management, and native theme integration.
 
 == Changelog ==
+
+= 1.0.0 =
+* Restore the Open in Bricks icon in the content list and saved-item actions. Use a launch arrow when the native icon is unavailable.
+
+= 0.9.11 =
+* Load up to 200 Site Map entries in one request and assemble a complete graph on larger sites.
+* Speed up discovery with incremental connection updates, bulk cache priming, and bounded indexing batches.
+* Reuse indexed Bricks assignments and keep revisions and internal records from restarting discovery.
+
+= 0.9.10 =
+* Cmd/Ctrl-click a site map group to isolate it. Repeat on the same group to show all groups.
+* Selecting a site map entry shows its own connections. Selecting a group shows connections involving its visible members.
+* Match the row and column spacing of the site map display toggles to the content-type buttons.
+
+= 0.9.9 =
+* Restore the WordPress admin page layout after the directory slug rename. Keep the Explorer navigation, header, and version visible alongside WordPress's menu, toolbar, and desktop footer.
 
 = 0.9.8 =
 * Rename the plugin to Uplink Content Explorer for Bricks with the uplink-content-explorer-for-bricks slug and text domain.
@@ -124,35 +143,6 @@ First WordPress.org submission candidate, including the Bricks workspace, saved-
 * Include the tested explorer, map, quick-edit, taxonomy, and settings tools from the development previews.
 * Preserve distinct map colors, readable interaction states, native Bricks styling, and active-template mapping.
 * Cache bounded map scans with automatic invalidation on post, metadata, and taxonomy changes.
-
-= 0.1.0-beta.6 =
-* Normalize native theme foregrounds for contrast on panels, controls, and tinted selected cards.
-* Keep map controls readable on hover, focus, and when toggled off.
-* Preserve the original distinct graph colors, keep text at full contrast, and distinguish hover backgrounds.
-* Restore action preview icons and center the sidebar collapse caret.
-
-= 0.1.0-beta.5 =
-* Follow the current editing document after Bricks instant navigation, including header and footer templates.
-* Keep the current-item map and site-map marker aligned with the active editor document.
-
-= 0.1.0-beta.4 =
-* Enlarge the map zoom symbols and center them within their buttons.
-
-= 0.1.0-beta.3 =
-* Dismiss Content Explorer before other Bricks toolbar actions open their native panels.
-* Preserve native control focus and explorer list state when switching workspaces.
-* Reduce graph filter column spacing from 16px to 8px and add an 8px row gap.
-
-= 0.1.0-beta.2 =
-* Follow Bricks native dark, light, and custom colors, borders, radius, typography, and focus accents.
-* Restore visible native dropdown carets, including status and connection sorting controls.
-* Use the installed Bricks icon for builder edit actions.
-
-= 0.1.0-beta.1 =
-* Initial Bricks development preview based on Content Explorer for Etch 2.2.2.
-* Added administration workspace and native Bricks toolbar entry points.
-* Added Bricks editor capability checks and saved element link/template indexing.
-* Set WordPress 7.0 and PHP 8.4 minimums; tested up to WordPress 7.2.
 
 == License and Warranty ==
 

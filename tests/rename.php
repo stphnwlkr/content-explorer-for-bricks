@@ -23,7 +23,7 @@ try {
 	$response = rest_do_request( new WP_REST_Request( 'GET', '/ceb-hub-sort/v1/settings/transfer' ) );
 	$data = $response->get_data();
 	$assert( 200 === $response->get_status() && 'uplink-content-explorer-for-bricks' === $data['plugin'], 'New exports use the new directory identity' );
-	$assert( '0.9.8' === $data['plugin_version'], 'Settings export resolves renamed main file and current version' );
+	$assert( '1.0.0' === $data['plugin_version'], 'Settings export resolves renamed main file and current version' );
 	echo "SUCCESS: $count rename assertions\n";
 } finally {
 	if ( false === $before ) { delete_option( 'ceb_hub_sort_actions_layout' ); }

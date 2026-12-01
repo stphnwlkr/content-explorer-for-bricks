@@ -154,7 +154,10 @@
         class: "delta-graph-label" + (t ? " delta-graph-label--big" : "")
       }, s);
       a.textContent = $e(e.label, t ? 28 : 22), e.el = s, s.addEventListener("keydown", g => {
-        (g.key === "Enter" || g.key === " ") && (g.preventDefault(), U(e, !0));
+        if (g.key === "Enter" || g.key === " ") {
+          g.preventDefault();
+          selectGraphNode(e, g, true);
+        }
       }), Ct(e);
     });
     let F = null;
@@ -168,21 +171,53 @@
       }), s);
     }
     ze(I.get(p.here));
-    function vt(e, s, t, a, g) {
-      const f = document.createElement("button");
-      f.type = "button", f.className = "delta-graph-chip", f.setAttribute("aria-pressed", String(t)), f.innerHTML = '<span class="delta-graph-chip__dot"></span><span></span>', f.firstChild.style.background = s, f.firstChild.style.color = s, f.lastChild.textContent = e, f.addEventListener("click", () => {
-        const L = f.getAttribute("aria-pressed") !== "true";
-        f.setAttribute("aria-pressed", String(L)), a(L);
-      }), W.appendChild(f);
+    const groupChips = new Map();
+    function syncGroupChips() {
+      for (const [group, chip] of groupChips) {
+        chip.setAttribute("aria-pressed", String(!r.hiddenGroups.has(group)));
+      }
     }
-    me.forEach(e => {
-      const s = j.filter(g => g.group === e && (g.kind === "post" || g.kind === "term")).length,
-        t = (I.get("type:" + e) || I.get("tax:" + e) || {}).total || 0,
-        a = t > s ? s + " of " + t.toLocaleString() : s;
-      vt((_e[e] || e) + " · " + a, fe[e], !0, g => {
-        g ? r.hiddenGroups.delete(e) : r.hiddenGroups.add(e), ve();
+    function toggleGroupIsolation(group) {
+      const visible = me.filter(key => !r.hiddenGroups.has(key));
+      r.hiddenGroups.clear();
+      if (visible.length !== 1 || visible[0] !== group) {
+        for (const key of me) if (key !== group) r.hiddenGroups.add(key);
+      }
+      syncGroupChips();
+      ve();
+      ne();
+    }
+    function selectGraphNode(node, event, center = false) {
+      if (r.mode === "graph" && (node.kind === "type" || node.kind === "tax") && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        toggleGroupIsolation(node.group);
+      }
+      U(node, center);
+    }
+    me.forEach(group => {
+      const loaded = j.filter(node => node.group === group && (node.kind === "post" || node.kind === "term")).length;
+      const total = (I.get("type:" + group) || I.get("tax:" + group))?.total || 0;
+      const count = total > loaded ? loaded + " of " + total.toLocaleString() : loaded;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "delta-graph-chip";
+      chip.title = p.isolateHint || "";
+      chip.innerHTML = '<span class="delta-graph-chip__dot"></span><span></span>';
+      chip.firstChild.style.background = chip.firstChild.style.color = fe[group];
+      chip.lastChild.textContent = (_e[group] || group) + " · " + count;
+      chip.addEventListener("click", event => {
+        if (event.metaKey || event.ctrlKey) {
+          toggleGroupIsolation(group);
+          return;
+        }
+        if (!r.hiddenGroups.delete(group)) r.hiddenGroups.add(group);
+        syncGroupChips();
+        ve();
       });
+      groupChips.set(group, chip);
+      W.appendChild(chip);
     });
+    syncGroupChips();
     const Ge = "cebHubGraphShow",
       Y = {
         entries: !0,
@@ -214,7 +249,16 @@
         e.hidden = r.hiddenGroups.has(e.group) || e.kind === "post" && !Y.entries || e.kind === "term" && !Y.terms, e.el.style.display = e.hidden ? "none" : "";
       }), oe.forEach(e => {
         e.hidden = e.s.hidden || e.t.hidden || (e.kind === "link" ? !Y.links : !Y.belongs), e.el.style.display = e.hidden ? "none" : "";
-      }), k.classList.toggle("no-labels", !Y.labels), k.classList.toggle("no-halos", !Y.halos), r.selected && r.selected.hidden && r.mode === "graph" && U(null), Oe(.5);
+      });
+      k.classList.toggle("no-labels", !Y.labels);
+      k.classList.toggle("no-halos", !Y.halos);
+      if (r.mode === "graph") {
+        if (r.hover?.hidden) r.hover = null;
+        if (r.selected?.hidden) U(null);
+        else if (r.selected) $t(r.selected);
+        le();
+      }
+      Oe(.5);
     }
     const Lt = .95,
       St = {
@@ -398,8 +442,9 @@
         const a = (t.clientX - s.x) / r.k,
           g = (t.clientY - s.y) / r.k;
         Math.abs(a) + Math.abs(g) > 3 && (s.moved = !0, e.fixed = !0), s.moved && (e.x = s.nx + a, e.y = s.ny + g, Oe(.3));
-      }), e.el.addEventListener("pointerup", () => {
-        s && !s.moved && U(e), e.fixed = !1, s = null;
+      }), e.el.addEventListener("pointerup", event => {
+        if (s && !s.moved) selectGraphNode(e, event);
+        e.fixed = !1, s = null;
       });
     }
     G(x("zoom-in"), "click", () => {
@@ -427,7 +472,7 @@
       C.value = "";
       C.dispatchEvent(new Event("input"));
       r.hiddenGroups.clear();
-      W.querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", "true"));
+      syncGroupChips();
       Object.assign(Y, {
         entries: true,
         terms: true,
@@ -466,13 +511,35 @@
     function ke(e) {
       r.hover = e, le();
     }
+    function selectionScope(node) {
+      const scope = new Set([node]);
+      if (node.kind === "type" || node.kind === "tax") {
+        const memberKind = node.kind === "type" ? "post" : "term";
+        for (const member of j) {
+          if (member.kind === memberKind && member.group === node.group && !member.hidden) scope.add(member);
+        }
+      }
+      return scope;
+    }
     function le() {
-      const e = r.hover || r.selected;
-      k.classList.toggle("has-focus", !!e && r.mode === "graph");
-      const s = new Set();
-      e && (s.add(e), e.links.forEach(t => !t.edge.hidden && s.add(t.other))), j.forEach(t => {
-        t.el.classList.toggle("is-near", s.has(t)), t.el.classList.toggle("is-selected", t === r.selected);
-      }), oe.forEach(t => t.el.classList.toggle("is-near", !!e && (t.s === e || t.t === e))), A() && A().shown.forEach(t => t.el && t.el.classList.toggle("is-selected", t.ref === r.selected));
+      const focus = r.selected || r.hover;
+      const scope = r.selected && r.mode === "graph" ? selectionScope(r.selected) : new Set(focus ? [focus] : []);
+      const nearby = new Set(scope);
+      k.classList.toggle("has-focus", !!focus && r.mode === "graph");
+      k.classList.toggle("has-selection", !!r.selected && r.mode === "graph");
+      for (const edge of oe) {
+        const related = !edge.hidden && (scope.has(edge.s) || scope.has(edge.t));
+        edge.el.classList.toggle("is-near", related);
+        if (related) {
+          nearby.add(edge.s);
+          nearby.add(edge.t);
+        }
+      }
+      for (const node of j) {
+        node.el.classList.toggle("is-near", nearby.has(node));
+        node.el.classList.toggle("is-selected", node === r.selected);
+      }
+      if (A()) A().shown.forEach(node => node.el?.classList.toggle("is-selected", node.ref === r.selected));
     }
     function we(e) {
       const s = k.getBoundingClientRect(),
@@ -498,12 +565,25 @@
         group: "Group"
       };
     function Qe(e) {
-      const s = {};
-      return e.links.forEach(t => {
-        if (t.other.hidden) return;
-        let a = Q[t.edge.kind];
-        t.title ? a = t.title : t.edge.kind === "link" ? a = t.dir === "out" ? "Links to" : "Linked from" : t.edge.kind === "parent" ? a = t.dir === "out" ? "Parent" : "Children" : t.edge.kind === "in" && t.dir === "in" ? a = "Entries" : t.dir === "in" && (t.edge.kind === "has" || t.edge.kind === "of" || t.edge.kind === "uses") && (a = "Belongs to"), (s[a] = s[a] || []).push(t.other);
-      }), s;
+      const groups = {};
+      const scope = r.mode === "graph" ? selectionScope(e) : new Set([e]);
+      for (const member of scope) {
+        for (const link of member.links) {
+          const { edge, other, dir } = link;
+          if (other.hidden || (r.mode === "graph" && edge.hidden)) continue;
+          // Keep the hub's own groups and add member relationships without repeating internal hierarchy.
+          if (member !== e && scope.has(other) && edge.kind !== "link") continue;
+          let title = link.title || Q[edge.kind];
+          if (!link.title) {
+            if (edge.kind === "link") title = dir === "out" ? "Links to" : "Linked from";
+            else if (edge.kind === "parent") title = dir === "out" ? "Parent" : "Children";
+            else if (edge.kind === "in" && dir === "in") title = "Entries";
+            else if (dir === "in" && ["has", "of", "uses"].includes(edge.kind)) title = "Belongs to";
+          }
+          (groups[title] ||= new Set()).add(other);
+        }
+      }
+      return Object.fromEntries(Object.entries(groups).map(([title, nodes]) => [title, [...nodes]]));
     }
     const Ke = e => e.kind === "term" || e.kind === "tax",
       Je = e => p.onLoadMore(e.id, e.kind, e.group, e.loaded + e.more);

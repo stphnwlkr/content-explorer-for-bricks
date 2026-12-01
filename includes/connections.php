@@ -6,9 +6,55 @@ final class CEB_Hub_Connections {
 	private const LINK = '_ceb_hub_map_link';
 	private const USES = '_ceb_hub_map_uses';
 	private const CURSOR = 'ceb_hub_map_cursor_v1';
+	private const LOCK = 'ceb_hub_map_lock';
+	private const INDEX_VERSION = 5;
+	private const SITE_BATCH_SIZE = 200;
 
 	public static function types(): array {
 		return array_values( array_unique( array_merge( get_post_types( array( 'public' => true ) ), get_post_types( array( 'show_in_rest' => true ) ), array( 'bricks_template', 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ) ) ) );
+	}
+
+	private static function site_types(): array {
+		return array_values( array_diff( self::types(), array(
+			'attachment', 'revision', 'wp_global_styles', 'wp_font_family', 'wp_font_face',
+		) ) );
+	}
+
+	private static function discovery_types(): array {
+		return array_values( array_diff( self::site_types(), array( 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request' ) ) );
+	}
+
+	public static function invalidate(): void {
+		delete_option( self::CURSOR );
+	}
+
+	public static function invalidate_for_post( WP_Post $post ): void {
+		if ( 'auto-draft' !== $post->post_status && ( 'nav_menu_item' === $post->post_type || in_array( $post->post_type, self::discovery_types(), true ) ) ) {
+			self::invalidate();
+		}
+	}
+
+	private static function is_shared( WP_Post $post ): bool {
+		return in_array( $post->post_type, array( 'bricks_template', 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ), true );
+	}
+
+	/** Refresh outgoing and reverse edges immediately after a saved document changes. */
+	public static function refresh( WP_Post $post, bool $settings_changed = false ): void {
+		if ( 'attachment' === $post->post_type ) {
+			self::index( $post->ID );
+			return;
+		}
+		if ( ! in_array( $post->post_type, self::discovery_types(), true ) || 'auto-draft' === $post->post_status ) { return; }
+		$cursor = get_option( self::CURSOR );
+		if ( $settings_changed || self::is_shared( $post ) || ( false !== $cursor && -1 !== (int) $cursor ) ) {
+			self::invalidate();
+		}
+		self::index( $post->ID );
+	}
+
+	public static function terms_changed( int $id ): void {
+		$post = get_post( $id );
+		if ( $post ) { self::invalidate_for_post( $post ); }
 	}
 
 	/** Resolve only literal local URLs. Dynamic expressions are deliberately excluded. */
@@ -52,64 +98,109 @@ final class CEB_Hub_Connections {
 		return array( 'links' => array_values( array_unique( array_filter( $links ) ) ), 'uses' => array_values( array_unique( array_filter( $uses ) ) ) );
 	}
 
-	public static function index( int $id ): void {
+	public static function index( int $id, ?array $templates = null, array &$resources = array() ): void {
 		$post = get_post( $id );
-		if ( ! $post || wp_is_post_revision( $id ) || wp_is_post_autosave( $id ) || ! in_array( $post->post_type, self::types(), true ) ) { return; }
-		$relations = self::extract( $post->post_content );
-		$bricks = ceb_hub_bricks_connections( $id );
-		foreach ( array( 'links', 'uses' ) as $kind ) { $relations[ $kind ] = array_values( array_unique( array_merge( $relations[ $kind ], $bricks[ $kind ] ) ) ); }
-		$relations['uses'] = array_merge( $relations['uses'], ceb_hub_bricks_templates( $post ) );
+		if ( ! $post || in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) || ( 'attachment' !== $post->post_type && ! in_array( $post->post_type, self::discovery_types(), true ) ) ) { return; }
+		$relations = self::saved_references( $post );
+		$relations['uses'] = array_merge( $relations['uses'], ceb_hub_bricks_templates( $post, $templates ) );
 		// Read assigned/explicit resources directly so ID order cannot leave inherited links stale.
 		$queue = array_values( array_unique( $relations['uses'] ) );
 		$seen = array( $id => true );
 		for ( $cursor = 0; $cursor < count( $queue ) && $cursor < 100; ++$cursor ) {
 			$part = (int) $queue[ $cursor ];
-			$resource = get_post( $part );
-			if ( isset( $seen[ $part ] ) || ! $resource || in_array( $resource->post_status, array( 'trash', 'auto-draft' ), true ) ) { continue; }
+			if ( isset( $seen[ $part ] ) ) { continue; }
 			$seen[ $part ] = true;
-			$raw = self::extract( $resource->post_content );
-			$bricks_part = ceb_hub_bricks_connections( $part );
-			$relations['links'] = array_merge( $relations['links'], $raw['links'], $bricks_part['links'] );
-			foreach ( array_merge( $raw['uses'], $bricks_part['uses'] ) as $nested ) {
+			if ( ! array_key_exists( $part, $resources ) ) {
+				$resource = get_post( $part );
+				$resources[ $part ] = $resource && ! in_array( $resource->post_status, array( 'trash', 'auto-draft' ), true ) ? self::saved_references( $resource ) : null;
+			}
+			if ( null === $resources[ $part ] ) { continue; }
+			$relations['links'] = array_merge( $relations['links'], $resources[ $part ]['links'] );
+			foreach ( $resources[ $part ]['uses'] as $nested ) {
 				if ( ! isset( $seen[ $nested ] ) && ! in_array( $nested, $queue, true ) ) { $queue[] = $nested; }
 			}
 		}
-		$relations['uses'] = array_values( array_unique( $relations['uses'] ) );
-		$relations['links'] = array_values( array_unique( $relations['links'] ) );
+		$saved = get_post_meta( $id );
 		foreach ( array( self::LINK => 'links', self::USES => 'uses' ) as $key => $kind ) {
-			delete_post_meta( $id, $key );
-			foreach ( array_diff( $relations[ $kind ], array( $id ) ) as $target ) { add_post_meta( $id, $key, $target ); }
+			$targets = array_unique( array_diff( array_map( 'intval', $relations[ $kind ] ), array( 0, $id ) ) );
+			$previous = array_unique( array_map( 'intval', $saved[ $key ] ?? array() ) );
+			foreach ( array_diff( $previous, $targets ) as $target ) { delete_post_meta( $id, $key, $target ); }
+			foreach ( array_diff( $targets, $previous ) as $target ) { add_post_meta( $id, $key, $target ); }
 		}
 	}
 
-	/** Keyset batches keep large sites out of a single request. Safe to repeat after interruption. */
-	private static function batch(): bool {
+	private static function saved_references( WP_Post $post ): array {
+		$blocks = self::extract( $post->post_content );
+		$bricks = ceb_hub_bricks_connections( $post->ID );
+		return array(
+			'links' => array_merge( $blocks['links'], $bricks['links'] ),
+			'uses'  => array_merge( $blocks['uses'], $bricks['uses'] ),
+		);
+	}
+
+	/** Backfill under one lock, checking the time budget between bounded batches. */
+	private static function discovery_ready(): bool {
 		global $wpdb;
-		if ( 4 !== (int) get_option( 'ceb_hub_map_index_version', 0 ) ) {
-			delete_option( self::CURSOR );
-			update_option( 'ceb_hub_map_index_version', 4, false );
+		$upgrade = self::INDEX_VERSION !== (int) get_option( 'ceb_hub_map_index_version', 0 );
+		$cursor = get_option( self::CURSOR );
+		if ( ! $upgrade && -1 === (int) $cursor ) { return true; }
+		$started = microtime( true );
+		$token = time() . ':' . wp_generate_uuid4();
+		$lock = (string) get_option( self::LOCK, '' );
+		if ( '' !== $lock ) {
+			if ( (int) $lock >= time() - 60 ) { return false; }
+			// Delete only the expired lease we observed, never a newer owner's lease.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->delete( $wpdb->options, array( 'option_name' => self::LOCK, 'option_value' => $lock ) );
 		}
-		$cursor = (int) get_option( self::CURSOR, 0 );
-		if ( -1 === $cursor ) { return true; }
-		$lock = 'ceb_hub_map_lock';
-		if ( (int) get_option( $lock, 0 ) < time() - 60 ) { delete_option( $lock ); }
-		if ( ! add_option( $lock, time(), '', false ) ) { return false; }
+		// add_option() uses an upsert. A unique insert prevents two workers from acquiring the same lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( 1 !== $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK, $token ) ) ) { return false; }
 		try {
-			$types = array_diff( self::types(), array( 'attachment', 'revision' ) );
-			$placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-			$cache_key = 'index:' . md5( wp_json_encode( array( $cursor, $types, wp_cache_get_last_changed( 'posts' ) ) ) );
-			$ids = wp_cache_get( $cache_key, 'ceb_hub_map' );
-			if ( false === $ids ) {
-				// A bounded ID cursor avoids offset scans. The only interpolated format fragment is generated %s placeholders; all values are bound. Results are cached and invalidated by core post/meta changes.
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type IN ($placeholders) ORDER BY ID ASC LIMIT 50", array_merge( array( $cursor ), array_values( $types ) ) ) );
-				wp_cache_set( $cache_key, $ids, 'ceb_hub_map', 300 );
+			// Read again after acquiring the lock; another request may have advanced the cursor.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$current = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::CURSOR ) );
+			if ( $upgrade && self::INDEX_VERSION !== (int) get_option( 'ceb_hub_map_index_version', 0 ) ) {
+				self::invalidate();
+				update_option( 'ceb_hub_map_index_version', self::INDEX_VERSION, false );
+				$current = null;
 			}
-			foreach ( $ids as $id ) { self::index( (int) $id ); }
-			$done = count( $ids ) < 50;
-			update_option( self::CURSOR, $done ? -1 : (int) end( $ids ), false );
-			return $done;
-		} finally { delete_option( $lock ); }
+			if ( null === $current && ! add_option( self::CURSOR, 0, '', false ) ) { return false; }
+			$cursor = (int) $current;
+			if ( -1 === $cursor ) { return true; }
+			$templates = ceb_hub_bricks_template_candidates();
+			$resources = array();
+			for ( $batch = 0; $batch < 4; ++$batch ) {
+				$ids = self::batch_ids( $cursor );
+				if ( $wpdb->last_error || ( $ids && end( $ids ) <= $cursor ) ) { return false; }
+				_prime_post_caches( $ids, false, true );
+				foreach ( $ids as $id ) { self::index( $id, $templates, $resources ); }
+				$next = count( $ids ) < 50 ? -1 : end( $ids );
+				// A save may have deleted the cursor during indexing. Never overwrite that invalidation.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$advanced = $wpdb->update( $wpdb->options, array( 'option_value' => (string) $next ), array( 'option_name' => self::CURSOR, 'option_value' => (string) $cursor ) );
+				wp_cache_delete( self::CURSOR, 'options' );
+				if ( 1 !== $advanced ) { return false; }
+				if ( -1 === $next ) { return true; }
+				if ( microtime( true ) - $started >= 0.15 ) { return false; }
+				$cursor = $next;
+			}
+			return false;
+		} finally {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->delete( $wpdb->options, array( 'option_name' => self::LOCK, 'option_value' => $token ) );
+			wp_cache_delete( self::LOCK, 'options' );
+		}
+	}
+
+	private static function batch_ids( int $cursor ): array {
+		global $wpdb;
+		$types = self::discovery_types();
+		if ( ! $types ) { return array(); }
+		$placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		// Backfill advances by ID under a database lease. Only generated placeholders enter the format string.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type IN ($placeholders) AND post_status NOT IN ('trash','auto-draft') ORDER BY ID ASC LIMIT 50", array_merge( array( $cursor ), $types ) ) ) );
 	}
 
 	/** Respect the post types enabled in Bricks settings. */
@@ -140,28 +231,30 @@ final class CEB_Hub_Connections {
 		return array( 'id' => $id, 'title' => $title['title'] ?: '#' . $id, 'title_html' => $title['title_html'], 'created' => $post->post_date, 'author' => html_entity_decode( wp_strip_all_tags( (string) get_the_author_meta( 'display_name', $post->post_author ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 'post_type' => $post->post_type, 'type' => $type ? ( $type->labels->singular_name ?: $type->label ?: $post->post_type ) : $post->post_type, 'kind' => in_array( $post->post_type, array( 'bricks_template', 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ), true ) ? 'shared' : 'page', 'status' => $post->post_status, 'path' => $type && is_post_type_viewable( $type ) ? wp_make_link_relative( (string) get_permalink( $id ) ) : '', 'edit_url' => ceb_hub_sort_wordpress_edit_url( $post ), 'ceb_edit_url' => self::ceb_edit_url( $post ), 'parent' => (int) $post->post_parent, 'public' => (bool) ( $type && $type->public ), 'type_label' => $type ? ( $type->labels->name ?: $post->post_type ) : $post->post_type, 'view_url' => is_post_publicly_viewable( $post ) ? (string) get_permalink( $post ) : '', 'type_manage_url' => $type && $type->show_ui ? admin_url( 'edit.php?post_type=' . $post->post_type ) : '', 'type_add_url' => $type && current_user_can( $type->cap->create_posts ) ? admin_url( 'post-new.php?post_type=' . $post->post_type ) : '', 'type_archive_url' => get_post_type_archive_link( $post->post_type ) ?: '', 'modified' => mysql2date( 'j M Y', $post->post_modified ), 'thumb' => get_the_post_thumbnail_url( $post, 'medium' ) ?: '' );
 	}
 
-	/** Paginated site inventory with permission-filtered edges, including disconnected content. */
+	/** Read a bounded snapshot chunk for the complete, permission-filtered Site Map. */
 	public static function site( WP_REST_Request $request ) {
-		if ( ! self::batch() ) {
+		if ( ! self::discovery_ready() ) {
 			return rest_ensure_response( array( 'indexing' => true, 'nodes' => array(), 'edges' => array(), 'next_cursor' => 0, 'done' => false ) );
 		}
 		global $wpdb;
 		$after = absint( $request->get_param( 'after' ) );
-		$types = array_values( array_diff( self::types(), array( 'attachment', 'revision', 'wp_global_styles', 'wp_font_family', 'wp_font_face' ) ) );
+		$types = self::site_types();
 		$placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-		$cache_key = 'site:' . md5( wp_json_encode( array( $after, $types, wp_cache_get_last_changed( 'posts' ) ) ) );
+		$cache_key = 'site:' . md5( wp_json_encode( array( $after, self::SITE_BATCH_SIZE, $types, wp_cache_get_last_changed( 'posts' ) ) ) );
 		$ids = wp_cache_get( $cache_key, 'ceb_hub_map' );
 		if ( false === $ids ) {
-			// WP_Query has no ID-after argument. Cache this bounded keyset scan; core post/meta changes invalidate its key.
+			// WP_Query has no ID-after argument. Read one extra ID to detect a remaining chunk without an empty follow-up request.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 			$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
 				// The generated fragment contains only %s placeholders; every post type and cursor value is passed to prepare().
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			"SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type IN ($placeholders) AND post_status NOT IN ('trash','auto-draft','inherit') ORDER BY ID ASC LIMIT 100",
+			"SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type IN ($placeholders) AND post_status NOT IN ('trash','auto-draft','inherit') ORDER BY ID ASC LIMIT 201",
 			array_merge( array( $after ), $types )
 			) ) );
 			wp_cache_set( $cache_key, $ids, 'ceb_hub_map', 300 );
 		}
+		$has_more = count( $ids ) > self::SITE_BATCH_SIZE;
+		if ( $has_more ) { array_pop( $ids ); }
 		_prime_post_caches( $ids, false, true );
 		update_post_author_caches( array_filter( array_map( 'get_post', $ids ) ) );
 		$nodes = array(); $edges = array(); $visible = array();
@@ -200,7 +293,7 @@ final class CEB_Hub_Connections {
 				}
 			}
 		}
-		return rest_ensure_response( array( 'taxonomies' => $schema, 'site_name' => get_bloginfo( 'name' ), 'home' => home_url( '/' ), 'front' => (int) get_option( 'page_on_front' ), 'term_edges' => $term_edges, 'indexing' => false, 'nodes' => $nodes, 'edges' => $edges, 'next_cursor' => $ids ? end( $ids ) : $after, 'done' => count( $ids ) < 100 ) );
+		return rest_ensure_response( array( 'taxonomies' => $schema, 'site_name' => get_bloginfo( 'name' ), 'home' => home_url( '/' ), 'front' => (int) get_option( 'page_on_front' ), 'term_edges' => $term_edges, 'indexing' => false, 'nodes' => $nodes, 'edges' => $edges, 'next_cursor' => $ids ? end( $ids ) : $after, 'done' => ! $has_more ) );
 	}
 
 	/** Taxonomy hubs use the same public-content scope as Delta's Site graph. */
@@ -245,7 +338,9 @@ final class CEB_Hub_Connections {
 		$id = (int) $request['id'];
 		$center = self::node( $id );
 		if ( ! $center ) { return new WP_Error( 'map_unavailable', __( 'This item is unavailable.', 'uplink-content-explorer-for-bricks' ), array( 'status' => 404 ) ); }
-		$done = self::batch(); self::index( $id );
+		$done = self::discovery_ready();
+		// Attachments are excluded from the site-wide backfill but still have individual maps.
+		if ( 'attachment' === $center['post_type'] ) { self::index( $id ); }
 		$nodes = static function ( array $ids ): array {
 			return array_values( array_filter( array_map( array( self::class, 'node' ), array_unique( array_map( 'intval', $ids ) ) ) ) );
 		};
@@ -286,7 +381,11 @@ final class CEB_Hub_Connections {
 		return rest_ensure_response( array_merge( array( 'hierarchy' => $hierarchy, 'parents' => $parents, 'children' => array_slice( $children, 0, 500 ), 'hierarchy_truncated' => count( $children ) > 500, 'truncated' => count( $from ) > 500 || count( $used_by ) > 500 || count( $queue ) > 100, 'center' => $center, 'from' => $nodes( array_slice( $from, 0, 500 ) ), 'to' => $nodes( array_diff( $to, array( $id ) ) ), 'uses' => $nodes( array_diff( $uses, array( $id ) ) ), 'used_by' => $nodes( array_slice( $used_by, 0, 500 ) ), 'indexing' => ! $done, 'relationships_indexing' => ! $relationships_done ), $relationships ) );
 	}
 }
-add_action( 'save_post', array( 'CEB_Hub_Connections', 'index' ), 30 );
+add_action( 'wp_after_insert_post', static function ( int $id, WP_Post $post, bool $update, ?WP_Post $before ): void {
+	if ( ! $before || $post->post_content !== $before->post_content || $post->post_status !== $before->post_status || $post->post_type !== $before->post_type ) {
+		CEB_Hub_Connections::refresh( $post );
+	}
+}, 30, 4 );
 add_action( 'rest_api_init', static function (): void {
 	register_rest_route( 'ceb-hub-sort/v1', '/connections/graph-terms', array( 'methods' => WP_REST_Server::READABLE, 'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ), 'callback' => array( 'CEB_Hub_Connections', 'graph_terms' ), 'args' => array( 'after' => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ) ) ) );
 	register_rest_route( 'ceb-hub-sort/v1', '/connections/terms', array( 'methods' => WP_REST_Server::READABLE, 'permission_callback' => static function (): bool { return current_user_can( 'edit_posts' ); }, 'callback' => array( 'CEB_Hub_Connections', 'graph_terms' ), 'args' => array( 'after' => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ) ) ) );
@@ -303,22 +402,33 @@ add_action( 'rest_api_init', static function (): void {
 	) );
 } );
 // URL or shared-part identity changes require resolving older incoming links again.
-add_action( 'post_updated', static function ( $id, $after, $before ): void {
-	if ( $after->post_name !== $before->post_name || $after->post_parent !== $before->post_parent ) { delete_option( 'ceb_hub_map_cursor_v1' ); }
+add_action( 'post_updated', static function ( $id, WP_Post $after, WP_Post $before ): void {
+	foreach ( array( 'post_name', 'post_parent', 'post_date', 'post_author', 'post_type' ) as $property ) {
+		if ( $after->$property !== $before->$property ) {
+			CEB_Hub_Connections::invalidate_for_post( $after );
+			if ( $after->post_type !== $before->post_type ) { CEB_Hub_Connections::invalidate_for_post( $before ); }
+			break;
+		}
+	}
 }, 10, 3 );
-foreach ( array( 'switch_theme', 'update_option_permalink_structure', 'deleted_post' ) as $ceb_hub_map_hook ) {
-	add_action( $ceb_hub_map_hook, static function (): void { delete_option( 'ceb_hub_map_cursor_v1' ); } );
+add_action( 'switch_theme', array( 'CEB_Hub_Connections', 'invalidate' ) );
+foreach ( array( 'permalink_structure', 'home', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_category', 'bricks_global_settings' ) as $ceb_hub_map_option ) {
+	foreach ( array( 'add_option_', 'update_option_', 'delete_option_' ) as $ceb_hub_map_option_hook ) {
+		add_action( $ceb_hub_map_option_hook . $ceb_hub_map_option, array( 'CEB_Hub_Connections', 'invalidate' ) );
+	}
 }
-add_action( 'transition_post_status', static function ( $new, $old ): void {
-	if ( $new !== $old ) { delete_option( 'ceb_hub_map_cursor_v1' ); }
+unset( $ceb_hub_map_option, $ceb_hub_map_option_hook );
+add_action( 'deleted_post', static function ( int $id, WP_Post $post ): void {
+	CEB_Hub_Connections::invalidate_for_post( $post );
 }, 10, 2 );
-
-// Template assignments and template hierarchy changes affect reverse usage throughout the site.
-add_action( 'save_post_wp_template', static function (): void { delete_option( 'ceb_hub_map_cursor_v1' ); }, 40 );
-foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $ceb_hub_map_hook ) {
-  add_action( $ceb_hub_map_hook, static function ( $meta_id, $object_id, $key ): void {
-    if ( '_wp_page_template' === $key ) { delete_option( 'ceb_hub_map_cursor_v1' ); }
-  }, 10, 3 );
+add_action( 'transition_post_status', static function ( string $new, string $old, WP_Post $post ): void {
+	if ( $new !== $old && 'auto-draft' !== $new ) { CEB_Hub_Connections::invalidate_for_post( $post ); }
+}, 10, 3 );
+foreach ( array( 'added_term_relationship', 'deleted_term_relationships' ) as $ceb_hub_map_hook ) {
+	add_action( $ceb_hub_map_hook, array( 'CEB_Hub_Connections', 'terms_changed' ) );
 }
-
 unset( $ceb_hub_map_hook );
+add_action( 'edited_term', static function ( int $term, int $taxonomy_id, string $taxonomy ): void {
+	// A category slug or ancestor may be part of an existing saved permalink.
+	if ( 'category' === $taxonomy && str_contains( (string) get_option( 'permalink_structure' ), '%category%' ) ) { CEB_Hub_Connections::invalidate(); }
+}, 10, 3 );

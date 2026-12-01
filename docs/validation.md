@@ -1,3 +1,76 @@
+# 1.0.0 release
+
+Promoted the verified Bricks icon fix to 1.0.0. The production package retains WordPress.org changelog entries from 0.9.0 onward. Plugin Check reported zero findings. All 113 integration assertions passed on isolated WordPress 7.1.5, and PHP and JavaScript syntax, color, archive integrity, and directory description synchronization passed. Installed the exact ZIP on localhost:8889 and verified the native Bricks mark in the editor.
+
+The stable ZIP SHA-256 is `c4d763f700156b9e1d0e2ed080c6a0aafbcc8c41d7f335b6dfe1fa0645af9cbb`. The WordPress.org SVN trunk and 1.0.0 tag are staged and match the package. Publication remains pending because the SVN client could not resolve the repository host (E670008).
+
+# 0.9.12 Bricks action icon
+
+Verified the native Bricks mark on the Open in Builder button in WordPress admin and in the Bricks panel on localhost:8889. The mask is set on the action control because the builder can replace the document root's inline styles. A focused execution check covered successful logo loading and the packaged launch-arrow fallback when the logo is unavailable.
+
+Full Plugin Check passed on the final extracted ZIP. PHP and JavaScript syntax, color and readme checks, and all 113 isolated backend assertions passed. The ZIP was installed locally for the browser check.
+
+# 0.9.11 stable release
+
+Promoted the approved beta.2 to 0.9.11. The runtime files differ only in version labels. The production ZIP passed the full Plugin Check 2.2.0 suite with zero findings, 113 isolated backend assertions on WordPress 7.1.5, PHP and JavaScript syntax, color, description parity, and archive checks. Installed the stable ZIP on localhost:8889 and verified the complete Bricks map with 52 nodes and 85 edges.
+
+Published to WordPress.org as SVN revision 3832329. Steve confirmed the public release. The clean SVN working copy's trunk and tags/0.9.11 match the stable ZIP (SHA-256 `3d7f178f6046635107aa2c6838c443d942e89c27df62b3c3f7860b3e3638efe3`).
+
+# 0.9.11-beta.2 complete Site Map loading
+
+The Site Map loads up to 200 candidate records per content request, still fetches terms concurrently, and assembles one complete graph. An extra ID in the inventory query detects whether another request is needed, including at the exact 200-record boundary. Permission checks still run per request.
+
+Fresh PHP processes against the isolated, already indexed WordPress 7.1.5 snapshot confirmed that beta.2 reduced the 144-record subset from two content requests to one and the full 453-record scan from five to three. Node IDs, connection edges, and term memberships matched beta.1. The fixture is separate from the Legion site, where beta.2 has not been tested.
+
+Plugin Check 2.2.0 reported zero findings on the extracted ZIP. All 113 backend assertions passed on each isolated WordPress version (7.0.1, 7.1.5, and 7.2-RC3). These include a cross-chunk link, full inventory assembly, and the exact boundary without an empty follow-up. PHP and JS syntax, color, description parity, whitespace, and ZIP integrity checks passed. The local Bricks smoke test recovered all 52 graph nodes and 85 edges and verified group isolation and search. The preview has not been published.
+
+# 0.9.11-beta.1 discovery performance
+
+Compared Bricks 0.9.10 with the preview and read Etch commit `c6ddc3e2b880170ad9bfd4b115fbc235531e4eb3` from the local checkout. Bricks continues to resolve singular assignments through its own condition matcher. The site and item maps read the indexed assignments, and the indexer reuses the same candidate list and shared-resource extraction within each request.
+
+Plugin Check 2.2.0 completed all default categories, including runtime checks via its CLI bootstrap, against the final extracted ZIP with zero findings (WordPress 7.1.5, PHP 8.4.27). PHP and JavaScript syntax, GitHub and WordPress.org description parity, ZIP integrity, whitespace, and 128 color-pair checks passed. All 110 backend assertions passed on each isolated database (WordPress 7.0.1, 7.1.5, and 7.2-RC3).
+
+Discovery checks covered zero write operations and an unchanged WordPress post-cache timestamp on a full unchanged rebuild, immediate outgoing and reverse edits, inherited template links, menu edits and status changes, and indexing invalidation for real changes while ignoring revisions, autosaves, and internal styles. The tests also covered the batch limit, time budget, stalled cursor, invalidation during indexing, and permission checks across users on warm caches. In a separate two-process test, a paused lease owner scanned one batch while the overlapping request performed zero scans and writes.
+
+Installed the final ZIP on local Bricks at localhost:8889. The full map loaded 52 nodes and 85 lines. Cmd-click isolated Pages and fitted all 21 visible nodes, and repeating it restored all groups. Search selected Sample Page with 11 lines, selecting Pages showed 30, and neither selection showed unrelated lines. Both button groups used 8 px row and column gaps. The Current Item map also loaded. Windows Ctrl-click was not manually tested.
+
+## Isolated benchmark
+
+Both versions used copies of the same WordPress 7.1.5 SQLite snapshot with Bricks active and an already populated connection index. The dataset added 420 content records, Bricks header and body templates, a nested template, hierarchy, and native menu destinations. The cursor was reset before each rebuild while existing edge metadata was retained. Each REST dispatch ran in a fresh PHP process. Server time and SQL counts cover the REST dispatch after bootstrap, with no HTTP transport or browser rendering time. No live site was benchmarked.
+
+Median of three runs per version. Each cell shows 0.9.10 → 0.9.11-beta.1.
+
+| Operation | Server time | SQL queries | SQL writes | Connection metadata writes | REST requests |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unchanged rebuild and Site Map | 2,104.00 → 308.04 ms | 6,894 → 237 | 2,583 → 18 | 2,553 → 0 | 14 → 7 |
+| Warm Site Map | 117.56 → 111.38 ms | 111 → 111 | 0 → 0 | 0 → 0 | 5 → 5 |
+| Warm item map | 20.58 → 13.11 ms | 39 → 24 | 6 → 0 | 6 → 0 | 1 → 1 |
+| Term inventory | 6.40 → 6.18 ms | 12 → 12 | 0 → 0 | 0 → 0 | 1 → 1 |
+
+The 18 remaining rebuild writes were index version, lock, and cursor bookkeeping. Site results matched by ID and edge endpoints across all repetitions, with 453 nodes, 1,652 connection edges, 109 term memberships, and 2 term nodes. Warm item relationship IDs also matched.
+
+SHA-256 of the installable preview is `8e0bdedbfed9b47a5e00a08b53977a95e0a91afdaaecaae78f95fbd922c27b88`. The preview has not been published.
+
+# 0.9.10 Site Map selection and isolation
+
+Verified on localhost:8889 in Bricks (WordPress 7.2-RC3). Cmd-clicking the Pages filter reduced the map from 52 visible nodes to 21, and repeating the shortcut restored all groups. Modified keyboard selection on the Pages hub also isolated the group. With all groups visible, selecting the Pages hub reduced visible edges from 85 to 30 and selecting Sample Page reduced them to 11. Every remaining edge touched the selection or, for the hub, one of its entries. Windows Ctrl-click still needs a manual browser check.
+
+Confirmed both map control groups use 8 px row and column gaps at a viewport where both groups wrap.
+
+On Nov. 28, 2026, the final production ZIP, including the help note, passed Plugin Check on WordPress 7.1.5. All 84 backend assertions passed, along with PHP and JavaScript syntax, 128 color regression checks, description synchronization, and whitespace checks. Installed the exact ZIP on localhost:8889 and verified the note was visible in Bricks and Cmd-click changed the visible group count from 10 to 1 and back to 10. Inspected the existing Military Send Off item map on the live Legion site in Edge.
+
+The SVN working copy's trunk and tags/0.9.10 match the ZIP contents. Updating the working copy failed with SVN E670008 because the command environment could not resolve plugins.svn.wordpress.org. The public directory still reported 0.9.9. The commit remains pending. Final ZIP SHA-256 is `acdb4a3830a378022a681777287957ba8432f1da5adb2a4b41e2dbab679c7eb1`.
+
+# 0.9.9 WordPress admin workspace layout
+
+The admin stylesheet still targeted the pre-rename body class, leaving the admin panel in the shared fixed-position builder layout. The patch matches the registered admin page, returns the panel to WordPress's content layout, reserves space for the desktop footer, and hides only the plugin's loading placeholder after the panel opens.
+
+Installed the production ZIP in WordPress Studio at localhost:8894. On WordPress 7.1.5, visually verified the Explorer header, sidebar, v0.9.9 badge, admin toolbar and menu, and WordPress version footer. On localhost:8889 (WordPress 7.2-RC3), confirmed the Explorer aligns with both expanded and collapsed admin menus, sits below the toolbar and above the footer, and opens both List and Current item connections inside Bricks. No builder content was saved.
+
+Production-package Plugin Check passed with no findings on WordPress 7.1.5. PHP and JavaScript syntax, color regression, description synchronization, and whitespace checks passed. All 84 integration assertions passed on each local WordPress installation (7.0.1, 7.1.5, and 7.2-RC3).
+
+Published on Nov. 28, 2026, as SVN revision 3832130. The public directory listed version 0.9.9 and linked to the corresponding ZIP. The user completed the SVN commit in macOS Terminal after the command environment failed to resolve the WordPress.org SVN host.
+
 # 0.9.8 Uplink naming correction
 
 See [release-0.9.8.md](release-0.9.8.md). Production-package Plugin Check, syntax, colors, and 84 backend assertions per tested WordPress version passed. Renamed package installed and smoke-tested in admin/Bricks on localhost:8889. [GitHub Validate run 45999639478](https://github.com/stphnwlkr/content-explorer-for-bricks/actions/runs/45999639478) passed syntax and plugin-check on commit 0d88166. WordPress.org accepted the renamed 0.9.8 review upload on Nov. 27, 2026; the reviewer email reply and new slug allocation remain pending.

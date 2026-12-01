@@ -14,7 +14,7 @@ Version 0.9.0 adapts Content Explorer for Etch 2.2.2. Bricks components are not 
 All assets ship locally. There are no plugin telemetry requests, remote asset services, or external update checks. Production updates are intended for WordPress.org after directory approval.
 <!-- wporg-description:end -->
 
-Current candidate: **0.9.8**, renamed to Uplink Content Explorer for Bricks. Requires WordPress **7.0+**, PHP **8.4+**. Tested up to WordPress **7.2**. The ZIP has completed local checks and official readme validation. WordPress.org approved the plugin and the `uplink-content-explorer-for-bricks` slug on Nov. 28, 2026. The validated 0.9.8 package is staged for the initial SVN upload; the public release is pending that commit and download verification. See [the latest verification](docs/release-0.9.8.md) and [original submission](docs/release-0.9.0.md).
+The current release is **1.0.0**. Requires WordPress **7.0+** and PHP **8.4+**. Tested up to WordPress **7.2**. See the [WordPress.org Plugin Directory](https://wordpress.org/plugins/uplink-content-explorer-for-bricks/), [release verification](docs/validation.md), and [original submission](docs/release-0.9.0.md).
 
 ## Screenshots
 

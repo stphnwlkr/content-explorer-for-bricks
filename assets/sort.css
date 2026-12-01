@@ -132,7 +132,7 @@
 .ceb-hub-sort-themed[data-button-group="load_more"]::before { mask-image: url('ui-plus-circle.svg'); }
 .ceb-hub-sort-themed[data-button-group="quick_edit"]::before { mask-image: url('ui-edit.svg'); }
 .ceb-hub-sort-themed[data-button-group="open"]::before,
-.ceb-hub-sort-themed[data-button-group="notice"]::before { mask-image: var(--ceb-builder-icon, none); }
+.ceb-hub-sort-themed[data-button-group="notice"]::before { mask-image: var(--ceb-builder-icon, url('ui-open.svg')); }
 .ceb-hub-sort-themed[data-button-group="pagination"]::before { mask-image: url('ui-arrow-left-right.svg'); }
 .ceb-hub-sort-themed[data-button-group="wordpress"]::before { mask-image: url('wordpress-alt.svg'); }
 .ceb-hub-sort-themed[data-button-group="notice"][data-notice-action="dismiss"]::before { mask-image: url('ui-x.svg'); }

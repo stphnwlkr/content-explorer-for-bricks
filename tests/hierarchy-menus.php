@@ -55,6 +55,9 @@ try {
 	$assert( $expected === $links, 'Saved Nav Menu resolves page items and local custom URLs, excluding external URLs' );
 	$assert( in_array( $child, $ids( $map( $parent )['to'] ), true ), 'Menu-derived links appear in outgoing item connections' );
 	$assert( in_array( $parent, $ids( $map( $child )['from'] ), true ), 'Menu-derived links appear in reverse connections' );
+	wp_update_post( array( 'ID' => $item, 'post_status' => 'draft' ) );
+	$assert( false === get_option( 'ceb_hub_map_cursor_v1' ) && ! in_array( $parent, $ids( $map( $child )['from'] ), true ), 'A programmatic menu status edit invalidates its destination link' );
+	wp_update_post( array( 'ID' => $item, 'post_status' => 'publish' ) );
 	update_option( 'ceb_hub_map_cursor_v1', -1 );
 	wp_update_nav_menu_item( $menu, $item, array( 'menu-item-title' => 'Contact', 'menu-item-object' => 'page', 'menu-item-object-id' => $other, 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
 	$assert( false === get_option( 'ceb_hub_map_cursor_v1', false ), 'Menu-item edits invalidate the bounded index' );
@@ -63,7 +66,7 @@ try {
 	$assert( array() === ceb_hub_bricks_connections( $parent )['links'], 'Deleting a menu removes its saved-item links' );
 	update_option( 'ceb_hub_map_index_version', 2 ); update_option( 'ceb_hub_map_cursor_v1', -1 );
 	$map( $parent );
-	$assert( 4 === (int) get_option( 'ceb_hub_map_index_version' ), 'Older indexes upgrade automatically' );
+	$assert( 5 === (int) get_option( 'ceb_hub_map_index_version' ), 'Older indexes upgrade automatically' );
 	wp_set_current_user( 0 );
 	$request = new WP_REST_Request( 'GET', '/ceb-hub-sort/v1/connections/' . $parent );
 	$assert( rest_do_request( $request )->get_status() >= 400, 'Anonymous visitors cannot read hierarchy or menu connection data' );

@@ -164,7 +164,12 @@
     function siteSummary(){
       details.replaceChildren(el('div','section-label',__('Site','uplink-content-explorer-for-bricks')));const card=titleCard(siteName,'var(--delta-ok)',__('On the map','uplink-content-explorer-for-bricks'));
       for(const [label,kind]of [[__('Post types','uplink-content-explorer-for-bricks'),'type'],[__('Entries','uplink-content-explorer-for-bricks'),'post'],[__('Terms','uplink-content-explorer-for-bricks'),'term']])card.append(row(label,siteData.nodes.filter(n=>n.kind===kind).length));card.append(row(__('Links in content','uplink-content-explorer-for-bricks'),siteData.edges.filter(e=>e.kind==='link').length));
-      details.append(card,el('p','gd-hint',__('Shows public content types. Find nonpublic items and shared resources in List.','uplink-content-explorer-for-bricks')),el('p','gd-hint',__('The ringed dot is the editor item. Click a dot to see its details. Scroll to zoom, drag to move. Use Tab to reach the zoom buttons, then Enter or Space. Reset view restores the full map. Esc returns to the editor.','uplink-content-explorer-for-bricks')));
+      details.append(
+        card,
+        el('p','gd-hint',__('Shows public content types. Find nonpublic items and shared resources in List.','uplink-content-explorer-for-bricks')),
+        el('p','gd-hint',__('Ctrl-click (Cmd-click on Mac) a group button to show only that group. Repeat on the same button to show all groups.','uplink-content-explorer-for-bricks')),
+        el('p','gd-hint',__('The ringed dot is the editor item. Click a dot to see its details. Scroll to zoom, drag to move. Use Tab to reach the zoom buttons, then Enter or Space. Reset view restores the full map. Esc returns to the editor.','uplink-content-explorer-for-bricks'))
+      );
     }
     // Build inline title markup from an inert template; never retain attributes or links in a button.
     function itemTitle(source, fallback){
@@ -241,7 +246,7 @@
       const tools=el('div','delta-graph-tools');tools.setAttribute('role','group');tools.setAttribute('aria-label',__('Map controls','uplink-content-explorer-for-bricks'));for(const [key,label,text]of [['zoom-in',__('Zoom in','uplink-content-explorer-for-bricks'),'+'],['zoom-out',__('Zoom out','uplink-content-explorer-for-bricks'),'−'],['fit',__('Fit map to view','uplink-content-explorer-for-bricks'),__('Fit','uplink-content-explorer-for-bricks')],['reset',__('Reset view','uplink-content-explorer-for-bricks'),__('Reset view','uplink-content-explorer-for-bricks')]]){const b=button(text,()=>{},`delta-graph-tool${['fit','reset'].includes(key)?' delta-graph-tool--wide':''}`);b.dataset.graph=key;b.setAttribute('aria-label',label);b.title=label;tools.append(b);}stage.append(tools);
       for(const part of ['filters','legend']){const block=el('div',`delta-graph-${part}`);block.dataset.graph=part;block.setAttribute('role','group');block.setAttribute('aria-label',part==='filters'?__('Show or hide groups','uplink-content-explorer-for-bricks'):__('Graph display','uplink-content-explorer-for-bricks'));stage.append(block);}
       cacheKey=location.origin+':'+siteData.nodes.map(n=>n.id).join(',');
-      engine=window.cebHubDeltaGraph(root,siteData,null,'graph',{here:`post:${editorItemId}`,layout:layouts.get(cacheKey),fitOnOpen:true,keys:false,onSelect:siteSelected});siteSummary();
+      engine=window.cebHubDeltaGraph(root,siteData,null,'graph',{here:`post:${editorItemId}`,layout:layouts.get(cacheKey),fitOnOpen:true,keys:false,onSelect:siteSelected,isolateHint:__('Cmd/Ctrl-click to show only this group. Repeat to show all groups.','uplink-content-explorer-for-bricks')});siteSummary();
     }
     async function loadSite(){
       const request=begin('site');if(siteData){renderSite();return;}
