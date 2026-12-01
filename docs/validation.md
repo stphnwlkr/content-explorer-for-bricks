@@ -2,7 +2,7 @@
 
 Promoted the verified Bricks icon fix to 1.0.0. The production package retains WordPress.org changelog entries from 0.9.0 onward. Plugin Check reported zero findings. All 113 integration assertions passed on isolated WordPress 7.1.5, and PHP and JavaScript syntax, color, archive integrity, and directory description synchronization passed. Installed the exact ZIP on localhost:8889 and verified the native Bricks mark in the editor.
 
-The stable ZIP SHA-256 is `c4d763f700156b9e1d0e2ed080c6a0aafbcc8c41d7f335b6dfe1fa0645af9cbb`. The WordPress.org SVN trunk and 1.0.0 tag are staged and match the package. Publication remains pending because the SVN client could not resolve the repository host (E670008).
+The stable ZIP SHA-256 is `c4d763f700156b9e1d0e2ed080c6a0aafbcc8c41d7f335b6dfe1fa0645af9cbb`. WordPress.org SVN revision 3837733 published 1.0.0. The committed 1.0.0 tag matches the package.
 
 # 0.9.12 Bricks action icon
 
